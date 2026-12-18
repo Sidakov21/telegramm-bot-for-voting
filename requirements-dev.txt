@@ -1,0 +1,11 @@
+# Local tests on Windows / Python without asyncpg build
+aiogram==3.22.0
+SQLAlchemy[asyncio]==2.0.43
+alembic==1.16.5
+pydantic-settings==2.10.1
+python-dotenv==1.1.1
+openpyxl==3.1.5
+pytest==8.4.2
+pytest-asyncio==1.1.0
+aiosqlite==0.21.0
+greenlet==3.2.4
