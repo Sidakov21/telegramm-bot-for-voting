@@ -17,6 +17,7 @@
    - `BOT_TOKEN` — токен от @BotFather
    - `HMAC_SECRET` — длинная случайная строка
    - `ADMIN_TELEGRAM_IDS` — ваши Telegram ID через запятую
+   - `POSTGRES_PASSWORD` — длинный пароль PostgreSQL без символов, требующих URL-кодирования
 2. Запуск:
 
 ```bash

@@ -5,9 +5,9 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: expo_voting
-      POSTGRES_USER: expo
-      POSTGRES_PASSWORD: expo
+      POSTGRES_DB: ${POSTGRES_DB:-expo_voting}
+      POSTGRES_USER: ${POSTGRES_USER:-expo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-expo}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://expo:expo@db:5432/expo_voting
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-expo}:${POSTGRES_PASSWORD:-expo}@db:5432/${POSTGRES_DB:-expo_voting}
     depends_on:
       db:
         condition: service_healthy
