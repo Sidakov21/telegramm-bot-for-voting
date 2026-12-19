@@ -2,7 +2,7 @@ import asyncio
 import logging
 import sys
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, types
 from aiogram.fsm.storage.memory import MemoryStorage
 from alembic import command
 from alembic.config import Config
@@ -42,6 +42,10 @@ async def main() -> None:
     await bootstrap_event(session_factory)
 
     bot = Bot(token=settings.bot_token)
+    await bot.set_my_commands([
+        types.BotCommand(command="start", description="Запустить голосование"),
+        types.BotCommand(command="admin", description="Меню администратора"),
+    ])
     dp = Dispatcher(storage=MemoryStorage())
     dp.update.middleware(DbSessionMiddleware(session_factory))
     dp.include_router(setup_routers())

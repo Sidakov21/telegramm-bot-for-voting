@@ -22,6 +22,41 @@ class VoteRepository:
         )
         return result.scalar_one_or_none() is not None
 
+    async def get_user_vote(self, event_id: int, voter_hash: str) -> Vote | None:
+        """Return the user's current vote for this event, if any."""
+        result = await self.session.execute(
+            select(Vote).where(
+                Vote.event_id == event_id,
+                Vote.voter_hash == voter_hash,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def _delete_user_vote(self, event_id: int, voter_hash: str) -> None:
+        """Delete a user's vote and its guard for the given event."""
+        await self.session.execute(
+            delete(Vote).where(
+                Vote.event_id == event_id,
+                Vote.voter_hash == voter_hash,
+            )
+        )
+        await self.session.execute(
+            delete(VoteGuard).where(
+                VoteGuard.event_id == event_id,
+                VoteGuard.voter_hash == voter_hash,
+            )
+        )
+        await self.session.commit()
+
+    async def cancel_vote(self, event_id: int, voter_hash: str) -> bool:
+        """Cancel (delete) a user's vote for the given event."""
+        existing = await self.get_user_vote(event_id, voter_hash)
+        if existing is None:
+            return False
+
+        await self._delete_user_vote(event_id, voter_hash)
+        return True
+
     async def cast_vote(
         self,
         *,
@@ -30,11 +65,19 @@ class VoteRepository:
         nomination_id: int,
         project_id: int,
     ) -> Vote:
+        """Cast (or re-cast) a vote. If the user already voted, the old vote is replaced."""
+        # Replace any existing vote for this voter/event so the user can change their mind.
+        existing = await self.get_user_vote(event_id, voter_hash)
+        if existing is not None:
+            await self.session.delete(existing)
+            await self.session.commit()
+
         self.session.add(VoteGuard(event_id=event_id, voter_hash=voter_hash))
         vote = Vote(
             event_id=event_id,
             nomination_id=nomination_id,
             project_id=project_id,
+            voter_hash=voter_hash,
         )
         self.session.add(vote)
         try:

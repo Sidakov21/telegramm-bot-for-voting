@@ -45,10 +45,12 @@ class VotingService:
     def voter_hash(self, telegram_id: int) -> str:
         return hash_voter_id(telegram_id, self.hmac_secret)
 
-    async def can_vote(self, telegram_id: int) -> tuple[Event, bool]:
+    async def get_user_vote(self, telegram_id: int) -> tuple[Event, Vote | None]:
+        """Return the current event and the user's existing vote (if any)."""
         event = await self.get_event()
-        voted = await self.votes.has_voted(event.id, self.voter_hash(telegram_id))
-        return event, voted
+        voter_hash = self.voter_hash(telegram_id)
+        vote = await self.votes.get_user_vote(event.id, voter_hash)
+        return event, vote
 
     async def list_nominations(self, event_id: int) -> list[Nomination]:
         from sqlalchemy import select
@@ -101,8 +103,8 @@ class VotingService:
             vote = await self.votes.cast_vote(
                 event_id=event.id,
                 voter_hash=self.voter_hash(telegram_id),
-                nomination_id=nomination.id,
-                project_id=project.id,
+                nomination_id=nomination_id,
+                project_id=project_id,
             )
         except DuplicateVoteError as exc:
             raise AlreadyVotedError("Already voted") from exc
@@ -112,3 +114,8 @@ class VotingService:
             nomination_name=nomination.name,
             project_name=project.name,
         )
+
+    async def cancel_vote(self, telegram_id: int) -> bool:
+        """Cancel (delete) the user's vote for the current event."""
+        event = await self.get_event()
+        return await self.votes.cancel_vote(event.id, self.voter_hash(telegram_id))
