@@ -34,6 +34,24 @@ class EventStatus(str, enum.Enum):
     finished = "finished"
 
 
+class VoterRole(str, enum.Enum):
+    expert = "expert"
+    guest = "guest"
+    online = "online"
+
+    @property
+    def label(self) -> str:
+        return {
+            VoterRole.expert: "Эксперт",
+            VoterRole.guest: "Гость",
+            VoterRole.online: "Онлайн-зритель",
+        }[self]
+
+    @property
+    def winner_count(self) -> int:
+        return 2 if self in {VoterRole.expert, VoterRole.guest} else 1
+
+
 class Event(Base):
     __tablename__ = "events"
 
@@ -123,17 +141,20 @@ class Vote(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    nomination_id: Mapped[int] = mapped_column(
-        ForeignKey("nominations.id", ondelete="RESTRICT"), nullable=False
+    nomination_id: Mapped[int | None] = mapped_column(
+        ForeignKey("nominations.id", ondelete="RESTRICT"), nullable=True
     )
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False)
     voter_hash: Mapped[str] = mapped_column(String(64), nullable=True)
+    voter_role: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=VoterRole.guest.value, server_default="guest"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     event: Mapped[Event] = relationship(back_populates="votes")
-    nomination: Mapped[Nomination] = relationship(back_populates="votes")
+    nomination: Mapped[Nomination | None] = relationship(back_populates="votes")
     project: Mapped[Project] = relationship(back_populates="votes")
 
 

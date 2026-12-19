@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Event, EventStatus
+from app.database.models import Event, EventStatus, VoterRole
 from app.database.repositories.event_repo import EventRepository
 from app.database.repositories.vote_repo import VoteRepository
 from app.services.audit_service import AuditService
@@ -13,12 +13,11 @@ class ResetForbiddenError(Exception):
 
 
 @dataclass
-class NominationStanding:
-    nomination_id: int
-    nomination_name: str
+class RoleStanding:
+    voter_role: VoterRole
     total_votes: int
     rows: list[tuple[str, str, int, float]]
-    leaders: list[str]
+    winner_count: int
 
 
 class ResultService:
@@ -37,51 +36,45 @@ class ResultService:
     async def overview(self) -> dict:
         event = await self._event()
         total = await self.votes.total_votes(event.id)
-        by_nom = await self.votes.votes_by_nomination(event.id)
+        by_role = await self.votes.votes_by_role(event.id)
         return {
             "event": event,
             "total_votes": total,
-            "by_nomination": by_nom,
+            "by_role": by_role,
         }
 
-    async def standings(self) -> list[NominationStanding]:
+    async def standings(self) -> list[RoleStanding]:
         event = await self._event()
-        by_nom = await self.votes.votes_by_nomination(event.id)
-        result: list[NominationStanding] = []
-        for nomination_id, nomination_name, nom_total in by_nom:
-            project_rows = await self.votes.results_for_nomination(event.id, nomination_id)
+        by_role = await self.votes.votes_by_role(event.id)
+        result: list[RoleStanding] = []
+        for voter_role in VoterRole:
+            role_total = by_role.get(voter_role.value, 0)
+            project_rows = await self.votes.results_for_role(event.id, voter_role)
             rows: list[tuple[str, str, int, float]] = []
-            max_votes = 0
             for project, count in project_rows:
-                share = (count / nom_total * 100.0) if nom_total else 0.0
+                share = (count / role_total * 100.0) if role_total else 0.0
                 rows.append((project.name, project.table_number, count, share))
-                if count > max_votes:
-                    max_votes = count
-            leaders = [name for name, _, count, _ in rows if count == max_votes and max_votes > 0]
             result.append(
-                NominationStanding(
-                    nomination_id=nomination_id,
-                    nomination_name=nomination_name,
-                    total_votes=nom_total,
+                RoleStanding(
+                    voter_role=voter_role,
+                    total_votes=role_total,
                     rows=rows,
-                    leaders=leaders,
+                    winner_count=voter_role.winner_count,
                 )
             )
         return result
 
     async def format_public_summary(self) -> str:
         standings = await self.standings()
-        lines = ["Промежуточные результаты:"]
+        lines = ["Итоги голосования по ролям:"]
         for item in standings:
-            if not item.leaders:
-                lines.append(f"\n{item.nomination_name}: пока нет голосов")
+            winners = [row for row in item.rows if row[2] > 0][: item.winner_count]
+            lines.append(f"\n{item.voter_role.label} ({item.total_votes} голосов):")
+            if not winners:
+                lines.append("Пока нет голосов")
                 continue
-            leader_text = ", ".join(item.leaders)
-            label = "лидер" if len(item.leaders) == 1 else "ничья"
-            lines.append(
-                f"\n{item.nomination_name}: {label} — {leader_text} "
-                f"({item.total_votes} голосов в номинации)"
-            )
+            for place, (name, _table, count, _share) in enumerate(winners, 1):
+                lines.append(f"{place}. {name} — {count} голосов")
         return "\n".join(lines)
 
     async def set_status(self, *, admin_id: int, status: EventStatus) -> Event:

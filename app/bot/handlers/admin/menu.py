@@ -119,12 +119,12 @@ async def admin_stats(callback: CallbackQuery, session: AsyncSession) -> None:
     standings = await results.standings()
     lines = [f"Всего голосов: {overview['total_votes']}", ""]
     for item in standings:
-        lines.append(f"{item.nomination_name} ({item.total_votes})")
-        if item.leaders:
-            label = "лидер" if len(item.leaders) == 1 else "ничья"
-            lines.append(f"  {label}: {', '.join(item.leaders)}")
-        for name, table, count, share in item.rows[:5]:
-            lines.append(f"  • {name} (стол {table or '—'}): {count} ({share:.0f}%)")
+        lines.append(f"{item.voter_role.label} ({item.total_votes} голосов)")
+        for place, (name, table, count, share) in enumerate(item.rows[:5], 1):
+            award = " — победитель" if count > 0 and place <= item.winner_count else ""
+            lines.append(
+                f"  {place}. {name} (стол {table or '—'}): {count} ({share:.0f}%){award}"
+            )
         lines.append("")
     await callback.message.answer("\n".join(lines))
     await callback.answer()

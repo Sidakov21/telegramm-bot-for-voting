@@ -2,7 +2,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class VotingStates(StatesGroup):
-    choosing_nomination = State()
+    choosing_role = State()
     choosing_project = State()
     confirming = State()
 

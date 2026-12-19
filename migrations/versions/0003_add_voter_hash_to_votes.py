@@ -20,7 +20,7 @@ def upgrade() -> None:
     # Add voter_hash column to track which user currently holds a vote
     op.add_column("votes", sa.Column("voter_hash", sa.String(64)))
     # Ensure one vote per (event, voter) pair
-    op.create_unique_index("uq_votes_event_voter_hash", "votes", ["event_id", "voter_hash"])
+    op.create_index("uq_votes_event_voter_hash", "votes", ["event_id", "voter_hash"], unique=True)
 
 
 def downgrade() -> None:

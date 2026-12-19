@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Event, EventStatus, Nomination, Project, Vote
+from app.database.models import Event, EventStatus, Project, Vote, VoterRole
 from app.database.repositories.event_repo import EventRepository
 from app.database.repositories.project_repo import ProjectRepository
 from app.database.repositories.vote_repo import DuplicateVoteError, VoteRepository
@@ -24,7 +24,7 @@ class NotFoundError(Exception):
 @dataclass
 class VoteResult:
     vote: Vote
-    nomination_name: str
+    voter_role: VoterRole
     project_name: str
 
 
@@ -52,22 +52,6 @@ class VotingService:
         vote = await self.votes.get_user_vote(event.id, voter_hash)
         return event, vote
 
-    async def list_nominations(self, event_id: int) -> list[Nomination]:
-        from sqlalchemy import select
-
-        result = await self.session.execute(
-            select(Nomination)
-            .where(Nomination.event_id == event_id, Nomination.is_active.is_(True))
-            .order_by(Nomination.sort_order.asc())
-        )
-        return list(result.scalars().all())
-
-    async def get_nomination(self, nomination_id: int) -> Nomination:
-        nomination = await self.session.get(Nomination, nomination_id)
-        if nomination is None or not nomination.is_active:
-            raise NotFoundError("Nomination not found")
-        return nomination
-
     async def list_projects_page(
         self, event_id: int, page: int, per_page: int
     ) -> tuple[list[Project], int]:
@@ -87,23 +71,22 @@ class VotingService:
         self,
         *,
         telegram_id: int,
-        nomination_id: int,
+        voter_role: VoterRole,
         project_id: int,
     ) -> VoteResult:
         event = await self.get_event()
         if event.status != EventStatus.open:
             raise VotingClosedError("Voting is not open")
 
-        nomination = await self.get_nomination(nomination_id)
         project = await self.get_project(project_id)
-        if project.event_id != event.id or nomination.event_id != event.id:
-            raise NotFoundError("Invalid nomination or project for event")
+        if project.event_id != event.id:
+            raise NotFoundError("Project is not part of this event")
 
         try:
             vote = await self.votes.cast_vote(
                 event_id=event.id,
                 voter_hash=self.voter_hash(telegram_id),
-                nomination_id=nomination_id,
+                voter_role=voter_role,
                 project_id=project_id,
             )
         except DuplicateVoteError as exc:
@@ -111,9 +94,14 @@ class VotingService:
 
         return VoteResult(
             vote=vote,
-            nomination_name=nomination.name,
+            voter_role=voter_role,
             project_name=project.name,
         )
+
+    async def can_vote(self, telegram_id: int) -> tuple[Event, bool]:
+        """Check if the user can vote (returns event and boolean has_voted)."""
+        event, vote = await self.get_user_vote(telegram_id)
+        return event, vote is not None
 
     async def cancel_vote(self, telegram_id: int) -> bool:
         """Cancel (delete) the user's vote for the current event."""

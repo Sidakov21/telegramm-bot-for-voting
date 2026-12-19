@@ -2,7 +2,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Nomination, Project, Vote, VoteGuard
+from app.database.models import Project, Vote, VoteGuard, VoterRole
 
 
 class DuplicateVoteError(Exception):
@@ -62,20 +62,18 @@ class VoteRepository:
         *,
         event_id: int,
         voter_hash: str,
-        nomination_id: int,
+        voter_role: VoterRole,
         project_id: int,
     ) -> Vote:
-        """Cast (or re-cast) a vote. If the user already voted, the old vote is replaced."""
-        # Replace any existing vote for this voter/event so the user can change their mind.
+        """Cast one vote for a voter in the event."""
         existing = await self.get_user_vote(event_id, voter_hash)
         if existing is not None:
-            await self.session.delete(existing)
-            await self.session.commit()
+            raise DuplicateVoteError("Vote already recorded for this account")
 
         self.session.add(VoteGuard(event_id=event_id, voter_hash=voter_hash))
         vote = Vote(
             event_id=event_id,
-            nomination_id=nomination_id,
+            voter_role=voter_role.value,
             project_id=project_id,
             voter_hash=voter_hash,
         )
@@ -94,28 +92,28 @@ class VoteRepository:
         )
         return int(result.scalar_one())
 
-    async def votes_by_nomination(self, event_id: int) -> list[tuple[int, str, int]]:
+    async def votes_by_role(self, event_id: int) -> dict[str, int]:
         result = await self.session.execute(
-            select(Nomination.id, Nomination.name, func.count(Vote.id))
-            .outerjoin(Vote, Vote.nomination_id == Nomination.id)
-            .where(Nomination.event_id == event_id)
-            .group_by(Nomination.id, Nomination.name, Nomination.sort_order)
-            .order_by(Nomination.sort_order.asc())
+            select(Vote.voter_role, func.count(Vote.id))
+            .where(Vote.event_id == event_id)
+            .group_by(Vote.voter_role)
         )
-        return [(row[0], row[1], int(row[2])) for row in result.all()]
+        return {row[0]: int(row[1]) for row in result.all()}
 
-    async def results_for_nomination(
-        self, event_id: int, nomination_id: int
+    async def results_for_role(
+        self, event_id: int, voter_role: VoterRole
     ) -> list[tuple[Project, int]]:
         result = await self.session.execute(
             select(Project, func.count(Vote.id))
             .outerjoin(
                 Vote,
-                (Vote.project_id == Project.id) & (Vote.nomination_id == nomination_id),
+                (Vote.project_id == Project.id)
+                & (Vote.event_id == event_id)
+                & (Vote.voter_role == voter_role.value),
             )
             .where(Project.event_id == event_id)
             .group_by(Project.id)
-            .order_by(func.count(Vote.id).desc(), Project.name.asc())
+            .order_by(func.count(Vote.id).desc(), Project.id.asc())
         )
         return [(row[0], int(row[1])) for row in result.all()]
 

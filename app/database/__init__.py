@@ -7,6 +7,7 @@ from app.database.models import (
     Project,
     Vote,
     VoteGuard,
+    VoterRole,
 )
 from app.database.session import async_session_factory, get_session, init_engine
 
@@ -19,6 +20,7 @@ __all__ = [
     "Project",
     "Vote",
     "VoteGuard",
+    "VoterRole",
     "async_session_factory",
     "get_session",
     "init_engine",

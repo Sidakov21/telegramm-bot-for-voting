@@ -1,28 +1,54 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
-from app.database.models import Nomination, Project
+from app.database.models import Project, VoterRole
 
 
-def nominations_kb(nominations: list[Nomination]) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(text=n.name, callback_data=f"nom:{n.id}")]
-        for n in nominations
+def main_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
+    buttons = [
+        [KeyboardButton(text="🗳 Голосовать")],
+        [KeyboardButton(text="📊 Мой голос / Отмена")],
     ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    if is_admin:
+        buttons.append([KeyboardButton(text="⚙️ Админ-меню")])
+
+    return ReplyKeyboardMarkup(
+        keyboard=buttons,
+        resize_keyboard=True,
+        input_field_placeholder="Выберите действие...",
+    )
+
+
+def voter_roles_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=role.label,
+                    callback_data=f"role:{role.value}",
+                )
+            ]
+            for role in VoterRole
+        ]
+    )
 
 
 def projects_kb(
     projects: list[Project],
     *,
-    nomination_id: int,
+    voter_role: VoterRole,
     page: int,
     total_pages: int,
 ) -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton(
-                text=f"{p.table_number}. {p.name}" if p.table_number else p.name,
-                callback_data=f"proj:{nomination_id}:{p.id}",
+                text=p.name if len(p.name) <= 64 else f"{p.name[:61]}...",
+                callback_data=f"proj:{voter_role.value}:{p.id}",
             )
         ]
         for p in projects
@@ -30,31 +56,37 @@ def projects_kb(
     nav: list[InlineKeyboardButton] = []
     if page > 0:
         nav.append(
-            InlineKeyboardButton(text="« Назад", callback_data=f"page:{nomination_id}:{page - 1}")
+            InlineKeyboardButton(
+                text="« Назад",
+                callback_data=f"page:{voter_role.value}:{page - 1}",
+            )
         )
     if page < total_pages - 1:
         nav.append(
-            InlineKeyboardButton(text="Вперёд »", callback_data=f"page:{nomination_id}:{page + 1}")
+            InlineKeyboardButton(
+                text="Вперёд »",
+                callback_data=f"page:{voter_role.value}:{page + 1}",
+            )
         )
     if nav:
         rows.append(nav)
-    rows.append([InlineKeyboardButton(text="К номинациям", callback_data="back:noms")])
+    rows.append([InlineKeyboardButton(text="К выбору роли", callback_data="back:roles")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def confirm_vote_kb(nomination_id: int, project_id: int) -> InlineKeyboardMarkup:
+def confirm_vote_kb(voter_role: VoterRole, project_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
                     text="Подтвердить",
-                    callback_data=f"confirm:{nomination_id}:{project_id}",
+                    callback_data=f"confirm:{voter_role.value}:{project_id}",
                 )
             ],
             [
                 InlineKeyboardButton(
                     text="Отмена",
-                    callback_data=f"page:{nomination_id}:0",
+                    callback_data=f"page:{voter_role.value}:0",
                 )
             ],
         ]

@@ -30,14 +30,23 @@ class ExportService:
         ws_general.append(["Публичные результаты", "да" if event.public_results_enabled else "нет"])
         ws_general.append(["Сформировано", datetime.now(timezone.utc).isoformat()])
 
-        ws_noms = wb.create_sheet("Результаты по номинациям")
-        ws_noms.append(["Номинация", "Проект", "Голоса", "Доля, %"])
+        ws_roles = wb.create_sheet("Результаты по ролям")
+        ws_roles.append(["Роль", "Место", "Проект", "Голоса", "Доля, %", "Победитель"])
         for item in standings:
-            for name, _table, count, share in item.rows:
-                ws_noms.append([item.nomination_name, name, count, round(share, 2)])
+            for place, (name, _table, count, share) in enumerate(item.rows, 1):
+                ws_roles.append(
+                    [
+                        item.voter_role.label,
+                        place,
+                        name,
+                        count,
+                        round(share, 2),
+                        "да" if count > 0 and place <= item.winner_count else "нет",
+                    ]
+                )
 
         ws_projects = wb.create_sheet("Проекты")
-        ws_projects.append(["Проект", "Стол", "Всего голосов по всем номинациям"])
+        ws_projects.append(["Проект", "Стол", "Всего голосов по всем ролям"])
         totals: dict[str, tuple[str, int]] = {}
         for item in standings:
             for name, table, count, _share in item.rows:
